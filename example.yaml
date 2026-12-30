@@ -6,6 +6,7 @@ substitutions:
   tx_pin: GPIO1
   rx_pin: GPIO18
   sms_code: !secret rika_sms_code
+  timezone: Europe/Vienna
 
 esphome:
   name: rikatronic4

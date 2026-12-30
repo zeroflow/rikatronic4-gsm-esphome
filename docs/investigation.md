@@ -75,6 +75,7 @@ STANDBY - FLAME: 20C - PLEASE SAVE TEL NUMBER
 ## Cold tests
 
 - Opening the door changes the status to `CHECK` within about 20 s, the interval of the test queries. After closing it, `CHECK` stays for about 10 minutes.
+- `T<hhmm>` sets the clock. Reading it back with `T?` or `T` fails with `FAILURE: text error`.
 - `TEL` stored the dummy number, and the reminder disappeared from the status.
 
 ## Still open

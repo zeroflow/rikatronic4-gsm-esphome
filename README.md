@@ -24,6 +24,8 @@ undocumented connector was worked out.
 |---|---|
 | Flame temperature, state `STANDBY` and `CHECK` | seen on the stove |
 | Storing a number for fault messages (`TEL`) | seen on the stove |
+| Setting the stove clock from NTP, by button | seen on the stove |
+| Setting the clock daily and after a power cut | built in, **not tested yet** |
 | `BURN`, `ECO`, `IGNIT`, `INSERT SPLIT LOG` (time to add wood) | documented by RIKA, **not seen yet** |
 | Fault messages `F03`, `F06`, `F07`, `F08` | documented by RIKA, **not seen yet** |
 | Igniting the stove | left out on purpose |
@@ -51,7 +53,7 @@ An ESP32 pin does not tolerate 5 V. See [docs/hardware.md](docs/hardware.md) for
 
 1. Build the interface from [docs/hardware.md](docs/hardware.md).
 2. Copy `secrets.yaml.example` to `secrets.yaml` and fill it in.
-3. Set the pins in `example.yaml`, then run `esphome run example.yaml`.
+3. Set the pins and your time zone in `example.yaml`, then run `esphome run example.yaml`.
 4. Check the idle level before you connect the stove: the line to J3-4 must sit at about 0 V.
 5. Switch off and unplug the stove, connect J3, power everything up again.
 6. In SETUP, set `GSM` to `ON`. The display leaves `WAIT` once the modem is accepted. Enter your 4-digit code.
@@ -70,6 +72,10 @@ dummy number from the package in the stove. Nothing is ever sent over a mobile n
 | Reload wood | on while the state is `INSERT SPLIT LOG` |
 | Last message | everything that is not a status, such as faults and confirmations |
 | Stove link | the stove is polling the emulated modem |
+| Set stove clock | button, sends the current time to the stove |
+
+The clock is also set every day at 03:30 and after a power cut. If you use the stove's own ignition timer, it follows this
+clock, so check the time zone.
 
 ## Safety
 

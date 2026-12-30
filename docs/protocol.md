@@ -77,11 +77,20 @@ Observed on a cold, empty stove:
 |---|---|---|
 | `?` | status | tested |
 | `TEL` | stores the sender's number for fault messages, answers `MOBILE NUMBER: <number> - OK` | tested |
+| `T<hhmm>` | sets the clock, for example `T1657`, answers `CLOCK SYNCHRONIZATION - OK` | tested |
+| `?+` | undocumented. Same answer as `?` on a cold stove | tested once |
+| `T?`, `T` | `FAILURE: text error`. No way to read the clock was found | tested once |
 
 Until a number is stored, every status ends with ` - PLEASE SAVE TEL NUMBER`.
 
-RIKA's GSM manual (Z36554) documents more commands: ignition, timer, clock and fans. They are not implemented here and
+RIKA's GSM manual (Z36554) documents more commands: ignition, ignition timer and fans. They are not implemented here and
 have not been tried. The same manual says that several messages with a wrong code make the stove reset the modem.
+
+`?+` comes from a command list that
+[fritzzetik](https://github.com/fritzzetik/rika-serial-homeassistant/blob/main/docs/NOTES.md) found in RIKA's WarmApp.
+
+When you test commands, match replies to requests. A reply that arrives before the stove has read your message with
+`AT+CMGR` belongs to the previous one.
 
 ## Fault messages
 

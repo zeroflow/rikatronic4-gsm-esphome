@@ -3,8 +3,9 @@
 # The ESP answers the stove as if it were the Cinterion modem of the RIKA GSM kit and asks for the status by "SMS".
 # No SIM card and no mobile network are involved.
 #
-# Safety: the only texts this package can deliver are "<code> ?" (status) and "<code> TEL" (store the dummy number
-# below, so the stove sends its fault messages here). It has no way to ignite the stove, on purpose.
+# Safety: the only texts this package can deliver are "<code> ?" (status), "<code> TEL" (store the dummy number below,
+# so the stove sends its fault messages here) and "<code> T<hhmm>" (set the stove clock, always four digits).
+# It has no way to ignite the stove or to set an ignition time, on purpose.
 #
 # Wiring and voltage levels: docs/hardware.md. J3 pin 1 carries about 24 V. Never connect it to the ESP.
 
@@ -14,6 +15,39 @@ substitutions:
   sms_code: "1234"     # the code set in the stove's GSM menu
   phone_number: "+43000000000"   # dummy, never dialled
   poll_interval: 30s
+  ntp_server: pool.ntp.org       # or your router, if it answers NTP
+  timezone: Europe/Vienna        # set this to yours, the stove clock follows it
+
+esphome:
+  includes:
+    - <esp_system.h>
+  on_boot:
+    # A cold start of the ESP usually means that the stove lost power too, and with it possibly its clock.
+    - priority: -100
+      then:
+        - lambda: |-
+            esp_reset_reason_t why = esp_reset_reason();
+            if (why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT) id(want_clock) = true;
+
+time:
+  - platform: sntp
+    id: ntp
+    timezone: ${timezone}
+    servers: ${ntp_server}
+    on_time:
+      - seconds: 0
+        minutes: 30
+        hours: 3
+        then:
+          - lambda: 'id(want_clock) = true;'
+
+button:
+  - platform: template
+    name: Set stove clock
+    icon: mdi:clock-check-outline
+    entity_category: diagnostic
+    on_press:
+      - lambda: 'id(want_clock) = true;'
 
 api:
   actions:
@@ -35,6 +69,9 @@ globals:
     type: bool
     initial_value: 'false'
   - id: want_tel
+    type: bool
+    initial_value: 'false'
+  - id: want_clock
     type: bool
     initial_value: 'false'
   - id: last_at_ms        # last AT command from the stove, 0 = none yet
@@ -100,6 +137,7 @@ script:
           int temp;
           if (p == std::string::npos || sscanf(msg.c_str() + p, " - FLAME: %dC", &temp) != 1) {
             id(last_message).publish_state(msg);
+            if (msg.find("powercut") != std::string::npos) id(want_clock) = true;
             return;
           }
           std::string state = msg.substr(0, p);
@@ -123,6 +161,14 @@ interval:
               id(want_tel) = false;
               id(sms_pending) = id(sms_code) + " TEL";
               ESP_LOGI("modem", "TEL queued");
+            } else if (id(want_clock) && id(ntp).now().is_valid() && id(ntp).now().second < 45) {
+              // Not in the last seconds of a minute: the stove reads the message up to 6 s later.
+              id(want_clock) = false;
+              auto t = id(ntp).now();
+              char text[8];
+              snprintf(text, sizeof(text), " T%02u%02u", (unsigned) t.hour % 24, (unsigned) t.minute % 60);
+              id(sms_pending) = id(sms_code) + text;
+              ESP_LOGI("modem", "clock queued:%s", text);
             } else if (id(want_status)) {
               id(want_status) = false;
               id(sms_pending) = id(sms_code) + " ?";
