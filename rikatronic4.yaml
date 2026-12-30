@@ -48,12 +48,22 @@ button:
     entity_category: diagnostic
     on_press:
       - lambda: 'id(want_clock) = true;'
+  # The stove does not report the end of a fault, so the sensor stays on until this is pressed.
+  - platform: template
+    name: Clear fault
+    icon: mdi:alert-remove-outline
+    entity_category: diagnostic
+    on_press:
+      - lambda: 'id(fault_active) = false;'
 
 api:
   actions:
     - action: query_now
       then:
-        - lambda: 'id(want_status) = true;'
+        - lambda: |-
+            // After a rejected code this allows exactly one new try.
+            if (id(code_errors) >= 3) id(code_errors) = 2;
+            id(want_status) = true;
     # Changes a stove setting: it stores the sender number for fault messages.
     - action: register_tel
       then:
@@ -72,6 +82,12 @@ globals:
     type: bool
     initial_value: 'false'
   - id: want_clock
+    type: bool
+    initial_value: 'false'
+  - id: code_errors       # "code error" replies in a row, 3 = stop sending
+    type: int
+    initial_value: '0'
+  - id: fault_active
     type: bool
     initial_value: 'false'
   - id: last_at_ms        # last AT command from the stove, 0 = none yet
@@ -113,6 +129,15 @@ binary_sensor:
     id: reload_wood
     name: Reload wood
     icon: mdi:campfire
+  - platform: template
+    name: Fault
+    device_class: problem
+    lambda: 'return id(fault_active);'
+  - platform: template
+    name: SMS code rejected
+    entity_category: diagnostic
+    device_class: problem
+    lambda: 'return id(code_errors) >= 3;'
 
 text_sensor:
   - platform: template
@@ -124,6 +149,17 @@ text_sensor:
     id: last_message
     name: Last message
     update_interval: never
+  - platform: template
+    id: last_fault
+    name: Last fault
+    icon: mdi:alert-outline
+    update_interval: never
+  # Whatever the stove appends to the status after the temperature: fans, reminders, possibly warnings
+  - platform: template
+    id: status_extra
+    name: Status extra
+    entity_category: diagnostic
+    update_interval: never
 
 script:
   - id: handle_sms
@@ -133,18 +169,36 @@ script:
       - lambda: |-
           std::string msg(text.c_str());
           ESP_LOGI("stove", "%s", msg.c_str());
+          std::string low;
+          for (char ch : msg) low += (char) tolower((unsigned char) ch);
+          // Fault codes: F03, also Fo3 as on the display, as a separate word.
+          for (size_t i = 0; i + 2 < low.size(); i++) {
+            if (low[i] != 'f' || (low[i + 1] != '0' && low[i + 1] != 'o') || !isdigit((unsigned char) low[i + 2])) continue;
+            if (i > 0 && isalnum((unsigned char) low[i - 1])) continue;
+            if (i + 3 < low.size() && isalnum((unsigned char) low[i + 3])) continue;
+            id(fault_active) = true;
+            if (id(last_fault).state != msg.substr(i)) id(last_fault).publish_state(msg.substr(i));
+            break;
+          }
           size_t p = msg.find(" - FLAME: ");
-          int temp;
-          if (p == std::string::npos || sscanf(msg.c_str() + p, " - FLAME: %dC", &temp) != 1) {
+          int temp, used = 0;
+          if (p == std::string::npos || sscanf(msg.c_str() + p, " - FLAME: %dC%n", &temp, &used) != 1 || used == 0) {
             id(last_message).publish_state(msg);
+            // Several wrong codes make the stove reset the modem, so stop after three in a row.
+            if (low.find("code error") != std::string::npos && id(code_errors) < 3 && ++id(code_errors) == 3)
+              ESP_LOGE("stove", "SMS code rejected three times, no more messages. Check the code, then call query_now.");
             if (msg.find("powercut") != std::string::npos) id(want_clock) = true;
             return;
           }
           std::string state = msg.substr(0, p);
+          id(code_errors) = 0;
           id(last_status_ms) = millis() | 1;
+          std::string extra = msg.substr(p + used);
+          if (extra.rfind(" - ", 0) == 0) extra.erase(0, 3);
+          if (!id(status_extra).has_state() || id(status_extra).state != extra) id(status_extra).publish_state(extra);
           id(flame_temp).publish_state(temp);
           if (id(stove_state).state != state) id(stove_state).publish_state(state);
-          id(reload_wood).publish_state(state == "INSERT SPLIT LOG");
+          id(reload_wood).publish_state(state.rfind("INSERT SPLIT LOG", 0) == 0);
 
 interval:
   - interval: ${poll_interval}
@@ -156,7 +210,7 @@ interval:
     then:
       - lambda: |-
           bool linked = id(last_at_ms) != 0 && millis() - id(last_at_ms) < 30000;
-          if (linked && id(sms_pending).empty()) {
+          if (linked && id(sms_pending).empty() && id(code_errors) < 3) {
             if (id(want_tel)) {
               id(want_tel) = false;
               id(sms_pending) = id(sms_code) + " TEL";
@@ -180,6 +234,7 @@ interval:
             id(flame_temp).publish_state(NAN);
             id(stove_state).publish_state("NO DATA");
             id(reload_wood).publish_state(false);
+            id(status_extra).publish_state("");
           }
 
   # AT command interpreter

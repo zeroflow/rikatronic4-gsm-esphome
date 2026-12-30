@@ -29,6 +29,7 @@ undocumented connector was worked out.
 | Setting the clock daily | built in, **not tested yet** |
 | `BURN`, `ECO`, `IGNIT`, `INSERT SPLIT LOG` (time to add wood) | documented by RIKA, **not seen yet** |
 | Fault messages `F03`, `F06`, `F07`, `F08` | documented by RIKA, **not seen yet** |
+| Fault sensor, stop after a wrong code, status extra | runs on the cold stove, but only triggered with simulated replies so far |
 | Igniting the stove | left out on purpose |
 
 Tested on one stove: RIKA SOL R4, main board B17681, label `USB14 E1`, `BV1.00 / AV1.00`. RIKA's declaration of
@@ -71,9 +72,17 @@ dummy number from the package in the stove. Nothing is ever sent over a mobile n
 | Flame temperature | combustion chamber temperature in °C |
 | State | first part of the status message, or `NO DATA` after 3 minutes without an answer |
 | Reload wood | on while the state is `INSERT SPLIT LOG` |
+| Status extra | what the stove adds after the temperature, such as fans or a reminder. Usually empty |
+| Fault | on after a fault code such as `F06`. Stays on until you press "Clear fault" or the ESP restarts |
+| Last fault | text of the last fault |
+| SMS code rejected | the stove refused the code three times in a row. No more messages are sent |
 | Last message | everything that is not a status, such as faults and confirmations |
 | Stove link | the stove is polling the emulated modem |
 | Set stove clock | button, sends the current time to the stove |
+| Clear fault | button, only resets the sensor. Acknowledge the fault at the stove itself |
+
+**Code rejected?** Correct `sms_code` and flash again, or correct the code at the stove and call the action `query_now`. It allows
+one new try.
 
 The clock is also set every day at 03:30 and after a power cut. If you use the stove's own ignition timer, it follows this
 clock, so check the time zone.
@@ -93,6 +102,7 @@ clock, so check the time zone.
 - [Investigation](docs/investigation.md): how the connector was found, with the dead ends
 - [Hardware](docs/hardware.md): levels, interface circuit, power
 - [Protocol](docs/protocol.md): AT dialogue, messages, timing
+- [Command research](docs/command-research.md): which commands exist, and where we looked
 - [Traces](docs/traces): the recorded dialogue
 
 ## Related projects

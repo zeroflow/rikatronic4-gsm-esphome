@@ -78,16 +78,18 @@ Observed on a cold, empty stove:
 | `?` | status | tested |
 | `TEL` | stores the sender's number for fault messages, answers `MOBILE NUMBER: <number> - OK` | tested |
 | `T<hhmm>` | sets the clock, for example `T1657`, answers `CLOCK SYNCHRONIZATION - OK` | tested |
-| `?+` | undocumented. Same answer as `?` on a cold stove | tested once |
+| `?+` | settings sync of the pellet stoves. Same answer as `?` on a cold stove | tested once |
 | `T?`, `T` | `FAILURE: text error`. No way to read the clock was found | tested once |
 
 Until a number is stored, every status ends with ` - PLEASE SAVE TEL NUMBER`.
 
 RIKA's GSM manual (Z36554) documents more commands: ignition, ignition timer and fans. They are not implemented here and
-have not been tried. The same manual says that several messages with a wrong code make the stove reset the modem.
+have not been tried. The same manual says that several messages with a wrong code make the stove reset the modem. The package
+stops after three `code error` replies in a row.
 
 `?+` comes from a command list that
 [fritzzetik](https://github.com/fritzzetik/rika-serial-homeassistant/blob/main/docs/NOTES.md) found in RIKA's WarmApp.
+[Command research](command-research.md) lists the commands in the app and the other sources we checked.
 
 When you test commands, match replies to requests. A reply that arrives before the stove has read your message with
 `AT+CMGR` belongs to the previous one.
@@ -99,7 +101,10 @@ Sent by the stove without being asked, but only to a stored number. From the man
 | Message | Meaning |
 |---|---|
 | `F03: not ignited` | ignition failed |
+| `F04` | air flaps do not close. Only in the stove manual as `Fo4`, the SMS text is unknown |
 | `F06: door open` | door open for more than 3 minutes while the stove is active |
 | `F07: flame sensor defect` | implausible sensor data |
 | `F08: airflaps defect` | air flaps do not reach their position |
 | `FAILURE: powercut` | power was lost |
+
+No message for the end of a fault is documented, so the package keeps "Fault" on until it is cleared by hand.
