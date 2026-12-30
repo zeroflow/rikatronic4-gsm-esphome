@@ -25,7 +25,8 @@ undocumented connector was worked out.
 | Flame temperature, state `STANDBY` and `CHECK` | seen on the stove |
 | Storing a number for fault messages (`TEL`) | seen on the stove |
 | Setting the stove clock from NTP, by button | seen on the stove |
-| Setting the clock daily and after a power cut | built in, **not tested yet** |
+| Reconnecting and setting the clock after a power cut | tested |
+| Setting the clock daily | built in, **not tested yet** |
 | `BURN`, `ECO`, `IGNIT`, `INSERT SPLIT LOG` (time to add wood) | documented by RIKA, **not seen yet** |
 | Fault messages `F03`, `F06`, `F07`, `F08` | documented by RIKA, **not seen yet** |
 | Igniting the stove | left out on purpose |
