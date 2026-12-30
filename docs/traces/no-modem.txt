@@ -1,0 +1,10 @@
+# GSM switched to ON with nothing answering. Decoded from a logic analyzer capture of J3-3.
+# Seconds since the first byte. The display ends at FAILED.
+ 0.000  AT<CR>
+ 3.004  AT<CR>
+ 5.999  AT<CR>
+ 9.004  AT<CR>
+11.998  AT<CR>
+15.003  AT<CR>
+17.016  AT+IPR=115200<CR>    one character every 10 ms, all others back to back
+        (silence for the remaining 51 s of the capture)

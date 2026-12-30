@@ -1,0 +1,24 @@
+# Stove -> modem is "<-", modem -> stove is "->". SMS code replaced by 1234.
+# This excerpt starts at AT+GMI. AT, AT&F and ATE0 come first and were each answered with OK (see docs/protocol.md).
+15:18:29.868  <- AT+GMI
+15:18:29.885  -> Cinterion
+15:18:29.886  -> OK
+15:18:30.868  <- AT+GMM
+15:18:30.886  -> BGS2-W
+15:18:30.886  -> OK
+15:18:31.869  <- AT+CMGF=1
+15:18:31.887  -> OK
+15:18:32.870  <- AT+CNMI=0,0,0,0,1
+15:18:32.887  -> OK
+15:18:33.871  <- AT+CMGD=1
+15:18:33.889  -> OK
+15:18:34.871  <- AT+CMGD=2
+15:18:34.890  -> OK
+15:18:35.874  <- AT+CMGD=3
+15:18:35.890  -> OK
+15:18:36.874  <- AT+CMGF=1
+15:18:36.891  -> OK
+15:18:42.877  <- AT+CMGR=1
+15:18:42.896  -> OK
+15:18:48.878  <- AT+CMGR=1
+15:18:48.882  -> OK

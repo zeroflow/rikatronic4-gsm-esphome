@@ -1,0 +1,195 @@
+# Rikatronic4 status over the GSM port (J3), as an ESPHome package.
+#
+# The ESP answers the stove as if it were the Cinterion modem of the RIKA GSM kit and asks for the status by "SMS".
+# No SIM card and no mobile network are involved.
+#
+# Safety: the only texts this package can deliver are "<code> ?" (status) and "<code> TEL" (store the dummy number
+# below, so the stove sends its fault messages here). It has no way to ignite the stove, on purpose.
+#
+# Wiring and voltage levels: docs/hardware.md. J3 pin 1 carries about 24 V. Never connect it to the ESP.
+
+substitutions:
+  tx_pin: GPIO1        # to J3-4 through an open-drain stage with a pull-up to 5 V
+  rx_pin: GPIO18       # from J3-3 through a 5 V tolerant input
+  sms_code: "1234"     # the code set in the stove's GSM menu
+  phone_number: "+43000000000"   # dummy, never dialled
+  poll_interval: 30s
+
+api:
+  actions:
+    - action: query_now
+      then:
+        - lambda: 'id(want_status) = true;'
+    # Changes a stove setting: it stores the sender number for fault messages.
+    - action: register_tel
+      then:
+        - lambda: 'id(want_tel) = true;'
+
+globals:
+  - id: sms_code
+    type: std::string
+    initial_value: '"${sms_code}"'
+  - id: sms_pending
+    type: std::string
+  - id: want_status
+    type: bool
+    initial_value: 'false'
+  - id: want_tel
+    type: bool
+    initial_value: 'false'
+  - id: last_at_ms        # last AT command from the stove, 0 = none yet
+    type: uint32_t
+    initial_value: '0'
+  - id: last_status_ms    # last status reply, 0 = none or expired
+    type: uint32_t
+    initial_value: '0'
+
+uart:
+  id: modem
+  baud_rate: 115200
+  tx_pin:
+    number: ${tx_pin}
+    inverted: true
+  rx_pin:
+    number: ${rx_pin}
+    inverted: true
+  rx_buffer_size: 1024
+
+sensor:
+  - platform: template
+    id: flame_temp
+    name: Flame temperature
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    accuracy_decimals: 0
+    update_interval: never
+
+binary_sensor:
+  - platform: template
+    id: stove_link
+    name: Stove link
+    entity_category: diagnostic
+    device_class: connectivity
+    lambda: 'return id(last_at_ms) != 0 && millis() - id(last_at_ms) < 30000;'
+  - platform: template
+    id: reload_wood
+    name: Reload wood
+    icon: mdi:campfire
+
+text_sensor:
+  - platform: template
+    id: stove_state
+    name: State
+    update_interval: never
+  # Everything that is not a status reply: confirmations and fault messages
+  - platform: template
+    id: last_message
+    name: Last message
+    update_interval: never
+
+script:
+  - id: handle_sms
+    parameters:
+      text: string
+    then:
+      - lambda: |-
+          std::string msg(text.c_str());
+          ESP_LOGI("stove", "%s", msg.c_str());
+          size_t p = msg.find(" - FLAME: ");
+          int temp;
+          if (p == std::string::npos || sscanf(msg.c_str() + p, " - FLAME: %dC", &temp) != 1) {
+            id(last_message).publish_state(msg);
+            return;
+          }
+          std::string state = msg.substr(0, p);
+          id(last_status_ms) = millis() | 1;
+          id(flame_temp).publish_state(temp);
+          if (id(stove_state).state != state) id(stove_state).publish_state(state);
+          id(reload_wood).publish_state(state == "INSERT SPLIT LOG");
+
+interval:
+  - interval: ${poll_interval}
+    then:
+      - lambda: 'id(want_status) = true;'
+
+  # Mailbox, stale data
+  - interval: 1s
+    then:
+      - lambda: |-
+          bool linked = id(last_at_ms) != 0 && millis() - id(last_at_ms) < 30000;
+          if (linked && id(sms_pending).empty()) {
+            if (id(want_tel)) {
+              id(want_tel) = false;
+              id(sms_pending) = id(sms_code) + " TEL";
+              ESP_LOGI("modem", "TEL queued");
+            } else if (id(want_status)) {
+              id(want_status) = false;
+              id(sms_pending) = id(sms_code) + " ?";
+            }
+          }
+          // No status for 3 minutes: do not keep showing old values.
+          if (id(last_status_ms) != 0 && millis() - id(last_status_ms) > 180000) {
+            id(last_status_ms) = 0;
+            id(flame_temp).publish_state(NAN);
+            id(stove_state).publish_state("NO DATA");
+            id(reload_wood).publish_state(false);
+          }
+
+  # AT command interpreter
+  - interval: 20ms
+    then:
+      - lambda: |-
+          static std::string line;
+          static bool sms_text = false;
+          auto reply = [](const std::string &body) {
+            ESP_LOGD("modem", "-> %s", body.c_str());
+            id(modem).write_str(("\r\n" + body + "\r\n").c_str());
+          };
+          uint8_t c;
+          while (id(modem).available() && id(modem).read_byte(&c)) {
+            if (sms_text) {
+              if (c == 0x1A || c == 0x1B) {
+                std::string text = line;
+                line.clear();
+                sms_text = false;
+                if (c == 0x1A) reply("+CMGS: 1");
+                reply("OK");
+                if (c == 0x1A) id(handle_sms).execute(text);
+              } else if (line.size() < 200) {
+                line += (char) c;
+              }
+              continue;
+            }
+            if (c == '\n') continue;
+            if (c != '\r') {
+              if (c < 0x20 || c > 0x7E) {
+                ESP_LOGW("modem", "unexpected byte 0x%02X", c);
+              } else if (line.size() < 200) {
+                line += (char) c;
+              }
+              continue;
+            }
+            if (line.empty()) continue;
+            std::string cmd = line;
+            line.clear();
+            ESP_LOGD("modem", "<- %s", cmd.c_str());
+            auto is = [&cmd](const char *p) { return cmd.rfind(p, 0) == 0; };
+            if (!is("AT")) {
+              ESP_LOGW("modem", "not an AT command, ignored: %s", cmd.c_str());
+              continue;
+            }
+            id(last_at_ms) = millis() | 1;
+            if (is("AT+CMGS=")) {
+              sms_text = true;
+              id(modem).write_str("\r\n> ");
+              continue;
+            }
+            // The stove restarts its init sequence unless GMI and GMM look like a Cinterion modem.
+            if (cmd == "AT+GMI") reply("Cinterion");
+            else if (cmd == "AT+GMM") reply("BGS2-W");
+            else if (cmd == "AT+CMGR=1" && !id(sms_pending).empty())
+              reply("+CMGR: \"REC READ\",\"${phone_number}\",,\"26/12/30,12:00:00+04\"\r\n" + id(sms_pending));
+            else if (cmd == "AT+CMGD=1") id(sms_pending).clear();
+            reply("OK");
+          }
