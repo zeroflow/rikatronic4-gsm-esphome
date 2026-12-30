@@ -142,8 +142,9 @@ interval:
       - lambda: |-
           static std::string line;
           static bool sms_text = false;
-          auto reply = [](const std::string &body) {
-            ESP_LOGD("modem", "-> %s", body.c_str());
+          // The message to the stove contains the SMS code, so its log line gets a neutral text instead.
+          auto reply = [](const std::string &body, const char *log_text = nullptr) {
+            ESP_LOGD("modem", "-> %s", log_text != nullptr ? log_text : body.c_str());
             id(modem).write_str(("\r\n" + body + "\r\n").c_str());
           };
           uint8_t c;
@@ -189,7 +190,8 @@ interval:
             if (cmd == "AT+GMI") reply("Cinterion");
             else if (cmd == "AT+GMM") reply("BGS2-W");
             else if (cmd == "AT+CMGR=1" && !id(sms_pending).empty())
-              reply("+CMGR: \"REC READ\",\"${phone_number}\",,\"26/12/30,12:00:00+04\"\r\n" + id(sms_pending));
+              reply("+CMGR: \"REC READ\",\"${phone_number}\",,\"26/12/30,12:00:00+04\"\r\n" + id(sms_pending),
+                    "+CMGR: (queued message, code hidden)");
             else if (cmd == "AT+CMGD=1") id(sms_pending).clear();
             reply("OK");
           }
