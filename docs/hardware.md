@@ -13,7 +13,9 @@ Multimeter against J3-2, board B17681. Pins counted from left to right as mounte
 
 A multimeter shows 0 V on the data pins even while the stove transmits, because the bursts are too short.
 
-The header looks like JST XH with 2.5 mm pitch. That is an estimate from a photo, so measure yours.
+The header looks like JST EH with 2.5 mm pitch, 4 circuits: housing `EHR-4`, contact `SEH-001T-P0.6`. The label on the
+display cable, which plugs into J2 next to it, says `JST EHR4/EHR5`, and J3 has the same shape as J2. An EHR-4 has not
+been plugged into J3 yet. Do not buy JST XH: it has the same pitch but does not fit.
 
 ## Interface
 
