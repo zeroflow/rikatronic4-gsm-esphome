@@ -192,7 +192,9 @@ script:
           }
           std::string state = msg.substr(0, p);
           id(code_errors) = 0;
-          id(last_status_ms) = millis() | 1;
+          // Never in the future: the age is unsigned, so even 1 ms ahead would count as a timeout. 0 means none.
+          id(last_status_ms) = millis();
+          if (id(last_status_ms) == 0) id(last_status_ms) = UINT32_MAX;
           std::string extra = msg.substr(p + used);
           if (extra.rfind(" - ", 0) == 0) extra.erase(0, 3);
           if (!id(status_extra).has_state() || id(status_extra).state != extra) id(status_extra).publish_state(extra);
@@ -281,7 +283,8 @@ interval:
               ESP_LOGW("modem", "not an AT command, ignored: %s", cmd.c_str());
               continue;
             }
-            id(last_at_ms) = millis() | 1;
+            id(last_at_ms) = millis();
+            if (id(last_at_ms) == 0) id(last_at_ms) = UINT32_MAX;
             if (is("AT+CMGS=")) {
               sms_text = true;
               id(modem).write_str("\r\n> ");
